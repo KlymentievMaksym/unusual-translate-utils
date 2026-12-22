@@ -1,6 +1,7 @@
 import difflib
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 
 from rapidfuzz import fuzz, process
 
@@ -27,6 +28,7 @@ class ChangeEntry:
 
 @dataclass(slots=True)
 class DiffResult:
+    filepath: str | Path | None = None
     entries: list[ChangeEntry] = field(default_factory=list)
 
     @property
