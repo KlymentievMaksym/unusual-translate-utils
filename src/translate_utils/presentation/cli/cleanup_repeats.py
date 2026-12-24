@@ -13,6 +13,9 @@ from translate_utils.infrastructure.filesystem.path import initialize_config
 from translate_utils.infrastructure.logging.logger import get_logger, setup_logging
 from translate_utils.infrastructure.parsing.renpy.parser import RegexDialogueParser
 from translate_utils.infrastructure.parsing.renpy.regexes import RE_TRANSLATE_CONFIG
+from translate_utils.infrastructure.preparing.global_prepare import (
+    prepare_global_dialogues_and_strings,
+)
 from translate_utils.presentation.cli.args import cleanup_repeats_parse_args
 from translate_utils.services.cleanup_service import CleanupService
 from translate_utils.services.mappers import build_reverse_lookup
@@ -64,13 +67,28 @@ def cleanup_repeats() -> None:
     )
 
     LOGGER.info(f"Found {len(rpy_files)} files. Running cleanup...")
+
+    LOGGER.info("Collecting all dialogues and strings for given paths...")
+    dialogues, strings = prepare_global_dialogues_and_strings(rpy_files)
+
     success_count = 0
     for rpy_file in rpy_files:
         try:
             clean_service.clean_and_save(
-                filepath=rpy_file, new_name=args.name, clean_method=clean_method
+                filepath=rpy_file,
+                new_name=args.name,
+                clean_method=clean_method,
+                additional_dialogues=dialogues,
+                additional_strings=strings,
             )
             success_count += 1
+
+            LOGGER.info(f"Updating {rpy_file.name} dialogues and strings in global...")
+            _dialogues, _strings = prepare_global_dialogues_and_strings(
+                [rpy_file]
+            )
+            dialogues.update(_dialogues)
+            strings.update(_strings)
         except FileError as e:
             LOGGER.error(f"Skipped {rpy_file} due to file error: {e}")
         except Exception as e:

@@ -7,16 +7,23 @@ from translate_utils.infrastructure.composition.factories import (
     create_default_cleaner,
     create_default_parser,
 )
-from translate_utils.infrastructure.filesystem.io import read_renpy_file, write_renpy_file
+from translate_utils.infrastructure.filesystem.io import (
+    gather_extension_files,
+    read_renpy_file,
+    write_renpy_file,
+)
 from translate_utils.infrastructure.filesystem.path import initialize_config
 from translate_utils.infrastructure.logging.logger import get_logger, setup_logging
 from translate_utils.infrastructure.parsing.renpy.parser import RegexDialogueParser
 from translate_utils.infrastructure.parsing.renpy.regexes import RE_TRANSLATE_CONFIG
+from translate_utils.infrastructure.preparing.global_prepare import (
+    prepare_global_dialogues_and_strings,
+)
 from translate_utils.infrastructure.reporting.compare_reporter import CompareDirsLogReporter
 from translate_utils.presentation.cli.args import compare_dirs_parse_args
 from translate_utils.services.cleanup_service import CleanupService
 from translate_utils.services.compare_service import CompareService
-from translate_utils.services.diff_service import ChangeEntry, DialogueSequenceDiff, StringDiff
+from translate_utils.services.diff_service import DialogueSequenceDiff, StringDiff
 from translate_utils.services.mappers import build_reverse_lookup
 from translate_utils.services.merge_service import MergeService
 
@@ -42,7 +49,7 @@ def compare_dirs() -> None:
         args.clean_method, AVAILABLE_METHODS[CleanMethod.ONLY_COMMENT]
     )
 
-    LOGGER.info(f"Loading and comparing: {args.dirs}...")
+    LOGGER.info(f"Loading and comparing: {args.dirs}")
     dir1, dir2 = args.dirs
     cleaner = create_default_cleaner()
     parser = create_default_parser()
@@ -63,7 +70,8 @@ def compare_dirs() -> None:
 
     compare_results = compare_service.compare_directories(dir1, dir2)
 
-    compare_dirs_reporter = CompareDirsLogReporter(config.paths.compare_logs_dir, write_renpy_file)
+    output_dir = config.paths.compare_logs_dir
+    compare_dirs_reporter = CompareDirsLogReporter(output_dir, write_renpy_file)
 
     text = (
         f"Added: {compare_results.added}"
@@ -72,19 +80,53 @@ def compare_dirs() -> None:
         f"\nChanged: {compare_results.changed}"
     )
     result_file = "_GLOBAL.log"
-    log_filepath = config.paths.compare_logs_dir / result_file
+    log_filepath = output_dir / result_file
     write_renpy_file(filepath=log_filepath, content=text)
     LOGGER.info(f"Saved global results to {log_filepath}")
+
+    dir1_path = Path(dir1)
+    dir2_path = Path(dir2)
+
+    LOGGER.info(f"Collecting all dialogues and strings for dir: {dir1_path}")
+    dir1_dialogues, dir1_strings = prepare_global_dialogues_and_strings(
+        gather_extension_files([dir1_path], "rpy")
+    )
+    LOGGER.info(f"Collecting all dialogues and strings for dir: {dir2_path}")
+    dir2_dialogues, dir2_strings = prepare_global_dialogues_and_strings(
+        gather_extension_files([dir2_path], "rpy")
+    )
 
     for filepath in compare_results.changed:
         LOGGER.info(f"Comparing {filepath}...")
         try:
+            dir1_filepath = Path(dir1) / filepath
             clean_results1 = clean_service.clean(
-                filepath=Path(dir1) / filepath, clean_method=clean_method
+                filepath=dir1_filepath,
+                clean_method=clean_method,
+                additional_dialogues=dir1_dialogues,
+                additional_strings=dir1_strings,
             )
+            LOGGER.info(f"Updating {dir1_filepath.name} in {Path(dir1).name} dialogues and strings in global...")
+            _dialogues, _strings = prepare_global_dialogues_and_strings(
+                [dir1_filepath]
+            )
+            dir1_dialogues.update(_dialogues)
+            dir1_strings.update(_strings)
+
+            dir2_filepath = Path(dir2) / filepath
             clean_results2 = clean_service.clean(
-                filepath=Path(dir2) / filepath, clean_method=clean_method
+                filepath=dir2_filepath,
+                clean_method=clean_method,
+                additional_dialogues=dir2_dialogues,
+                additional_strings=dir2_strings,
             )
+            LOGGER.info(f"Updating {dir2_filepath.name} in {Path(dir2).name} dialogues and strings in global...")
+            _dialogues, _strings = prepare_global_dialogues_and_strings(
+                [dir2_filepath]
+            )
+            dir2_dialogues.update(_dialogues)
+            dir2_strings.update(_strings)
+
             dial_and_str1 = parser(clean_results1.cleaned_text)
             dial_and_str2 = parser(clean_results2.cleaned_text)
 
