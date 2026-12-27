@@ -24,6 +24,8 @@ class ChangeEntry:
     old_text: str | None
     new_text: str | None
     old_translation: str | None = None
+    old_key: str | None = None
+    new_script_position: str | None = None
 
 
 @dataclass(slots=True)
@@ -161,6 +163,7 @@ class DialogueSequenceDiff:
 
             if tag == "equal":
                 for old_line, new_line in zip(old_chunk, new_chunk, strict=True):
+                    old_key = f"{old_line.script_label}_{old_line.script_hash}"
                     key = f"{new_line.script_label}_{new_line.script_hash}"
                     result.entries.append(
                         ChangeEntry(
@@ -170,6 +173,8 @@ class DialogueSequenceDiff:
                             old_text=old_line.original_text,
                             new_text=new_line.original_text,
                             old_translation=old_line.translation_text,
+                            old_key=old_key,
+                            new_script_position=new_line.script_position,
                         )
                     )
 
@@ -184,6 +189,7 @@ class DialogueSequenceDiff:
                             old_text=line.original_text,
                             new_text=None,
                             old_translation=line.translation_text,
+                            old_key=key,
                         )
                     )
 
@@ -198,6 +204,7 @@ class DialogueSequenceDiff:
                             old_text=None,
                             new_text=line.original_text,
                             old_translation=None,
+                            new_script_position=line.script_position,
                         )
                     )
 
@@ -221,6 +228,7 @@ class DialogueSequenceDiff:
                                 old_text=old_line.original_text,
                                 new_text=None,
                                 old_translation=old_line.translation_text,
+                                old_key=key,
                             )
                         )
                         continue
@@ -237,6 +245,7 @@ class DialogueSequenceDiff:
 
                     if severity is not None:
                         unmatched_new.pop(best_idx)
+                        old_key = f"{old_line.script_label}_{old_line.script_hash}"
                         key = f"{matched_new.script_label}_{matched_new.script_hash}"
                         result.entries.append(
                             ChangeEntry(
@@ -246,6 +255,8 @@ class DialogueSequenceDiff:
                                 old_text=old_line.original_text,
                                 new_text=matched_new.original_text,
                                 old_translation=old_line.translation_text,
+                                old_key=old_key,
+                                new_script_position=matched_new.script_position,
                             )
                         )
                     else:
@@ -258,6 +269,7 @@ class DialogueSequenceDiff:
                                 old_text=old_line.original_text,
                                 new_text=None,
                                 old_translation=old_line.translation_text,
+                                old_key=key,
                             )
                         )
 
@@ -271,6 +283,7 @@ class DialogueSequenceDiff:
                             old_text=None,
                             new_text=new_line.original_text,
                             old_translation=None,
+                            new_script_position=new_line.script_position,
                         )
                     )
 

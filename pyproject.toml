@@ -46,6 +46,7 @@ gwt-clean = "translate_utils.presentation.runners:run_clean"
 gwt-compare = "translate_utils.presentation.runners:run_compare"
 gwt-status = "translate_utils.presentation.runners:run_status"
 gwt-check = "translate_utils.presentation.runners:run_check"
+gwt-sync = "translate_utils.presentation.runners:run_sync"
 
 [tool.setuptools.packages.find]
 where = ["src"]

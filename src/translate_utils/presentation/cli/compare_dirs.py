@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 from translate_utils.core.exceptions import FileError
@@ -87,6 +88,21 @@ def compare_dirs() -> None:
     dir1_path = Path(dir1)
     dir2_path = Path(dir2)
 
+    if args.auto:
+        for rel_path in compare_results.deleted:
+            LOGGER.info(
+                f"File deleted in {dir2_path.name} (left untouched in {dir1_path.name}): {rel_path}"
+            )
+        for rel_path in compare_results.added:
+            src_path = dir2_path / rel_path
+            dst_path = dir1_path / rel_path
+            if args.dry_run:
+                LOGGER.info(f"[DRY-RUN] Would copy new file: {src_path} -> {dst_path}")
+            else:
+                dst_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_path, dst_path)
+                LOGGER.info(f"Copied new file: {src_path} -> {dst_path}")
+
     LOGGER.info(f"Collecting all dialogues and strings for dir: {dir1_path}")
     dir1_dialogues, dir1_strings = prepare_global_dialogues_and_strings(
         gather_extension_files([dir1_path], "rpy")
@@ -99,31 +115,33 @@ def compare_dirs() -> None:
     for filepath in compare_results.changed:
         LOGGER.info(f"Comparing {filepath}...")
         try:
-            dir1_filepath = Path(dir1) / filepath
+            dir1_filepath = dir1_path / filepath
             clean_results1 = clean_service.clean(
                 filepath=dir1_filepath,
                 clean_method=clean_method,
                 additional_dialogues=dir1_dialogues,
                 additional_strings=dir1_strings,
             )
-            LOGGER.info(f"Updating {dir1_filepath.name} in {Path(dir1).name} dialogues and strings in global...")
-            _dialogues, _strings = prepare_global_dialogues_and_strings(
-                [dir1_filepath]
+            LOGGER.info(
+                f"Updating {dir1_filepath.name} in {dir1_path.name} "
+                "dialogues and strings in global..."
             )
+            _dialogues, _strings = prepare_global_dialogues_and_strings([dir1_filepath])
             dir1_dialogues.update(_dialogues)
             dir1_strings.update(_strings)
 
-            dir2_filepath = Path(dir2) / filepath
+            dir2_filepath = dir2_path / filepath
             clean_results2 = clean_service.clean(
                 filepath=dir2_filepath,
                 clean_method=clean_method,
                 additional_dialogues=dir2_dialogues,
                 additional_strings=dir2_strings,
             )
-            LOGGER.info(f"Updating {dir2_filepath.name} in {Path(dir2).name} dialogues and strings in global...")
-            _dialogues, _strings = prepare_global_dialogues_and_strings(
-                [dir2_filepath]
+            LOGGER.info(
+                f"Updating {dir2_filepath.name} in {dir2_path.name} "
+                "dialogues and strings in global..."
             )
+            _dialogues, _strings = prepare_global_dialogues_and_strings([dir2_filepath])
             dir2_dialogues.update(_dialogues)
             dir2_strings.update(_strings)
 
@@ -141,17 +159,57 @@ def compare_dirs() -> None:
             new_dialogues = list(dial_and_str2.dialogues.values())
 
             dial_diff = dialogue_diff.compare(old_dialogues, new_dialogues)
-            dial_diff.filepath = filepath
+            dial_diff.filepath = dir1_filepath
             str_diff = string_diff.compare(dial_and_str1.strings, dial_and_str2.strings)
-            str_diff.filepath = filepath
+            str_diff.filepath = dir1_filepath
 
             if args.auto:
-                target_path = Path(dir2) / filepath
-                applied_count = merge_service.apply_unchanged_translations(
-                    target_path, dial_diff, str_diff
+                resolved_target = dir1_filepath.resolve()
+                existing_other_strings: set[str] = set()
+                for other_path, strings_map in dir1_strings.items():
+                    if other_path.resolve() != resolved_target:
+                        existing_other_strings.update(strings_map.keys())
+
+                stats = merge_service.update_file_from_source(
+                    target_filepath=dir1_filepath,
+                    source_filepath=dir2_filepath,
+                    dial_diff=dial_diff,
+                    str_diff=str_diff,
+                    existing_other_dir1_strings=existing_other_strings,
+                    dry_run=args.dry_run,
+                    sort_strings=args.sort_strings,
                 )
-                if applied_count > 0:
-                    LOGGER.info(f"Successfully applied {applied_count} translations to {filepath}")
+                prefix = "[DRY-RUN] Would update" if args.dry_run else "Updated"
+                if stats.file_modified:
+                    LOGGER.info(
+                        f"{prefix} {filepath}: "
+                        f"dlg(unchanged={stats.dialogues_unchanged}, "
+                        f"pos_upd={stats.dialogues_positions_updated}, "
+                        f"header_upd={stats.dialogues_headers_updated}, "
+                        f"changed={stats.dialogues_changed}, "
+                        f"added={stats.dialogues_added}, "
+                        f"removed={stats.dialogues_removed}), "
+                        f"str(unchanged={stats.strings_unchanged}, "
+                        f"pos_upd={stats.strings_positions_updated}, "
+                        f"changed={stats.strings_changed}, "
+                        f"added={stats.strings_added}, "
+                        f"removed={stats.strings_removed}, "
+                        f"skipped_dup={stats.strings_skipped_duplicates})"
+                    )
+                    if not args.dry_run:
+                        if stats.added_string_keys:
+                            current_strings = dir1_strings.setdefault(dir1_filepath, {})
+                            for key in stats.added_string_keys:
+                                current_strings[key] = ""
+                        _d, _s = prepare_global_dialogues_and_strings([dir1_filepath])
+                        dir1_dialogues.update(_d)
+                        dir1_strings.update(_s)
+                elif stats.strings_skipped_duplicates > 0:
+                    LOGGER.info(
+                        f"No changes written to {filepath} "
+                        f"(skipped {stats.strings_skipped_duplicates} duplicate string(s) "
+                        f"already in other files of {dir1_path.name})"
+                    )
             compare_dirs_reporter([dial_diff, str_diff])
         except FileError as e:
             LOGGER.error(f"Skipped {filepath} due to file error: {e}")

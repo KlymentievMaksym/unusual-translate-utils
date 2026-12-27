@@ -84,9 +84,7 @@ def cleanup_repeats() -> None:
             success_count += 1
 
             LOGGER.info(f"Updating {rpy_file.name} dialogues and strings in global...")
-            _dialogues, _strings = prepare_global_dialogues_and_strings(
-                [rpy_file]
-            )
+            _dialogues, _strings = prepare_global_dialogues_and_strings([rpy_file])
             dialogues.update(_dialogues)
             strings.update(_strings)
         except FileError as e:
