@@ -111,9 +111,18 @@ class CompareDirsArgs(Args):
     minor_threshold: float
     match_threshold: float
     auto: bool
+    dry_run: bool = False
+    sort_strings: bool = False
 
     def is_suitable_clean_method(self) -> bool:
         return self.clean_method in AVAILABLE_METHODS
+
+
+@dataclass(slots=True)
+class SyncOriginalArgs(Args):
+    translation_target: str
+    original_target: str
+    dry_run: bool = False
 
 
 @dataclass(slots=True)
@@ -207,9 +216,44 @@ def compare_dirs_parse_args() -> CompareDirsArgs:
     parser.add_argument(
         "--auto",
         action="store_true",
-        help="Auto merge everything suitable",
+        help="Auto merge dir2 updates into dir1 (keep unchanged, comment removed, add new)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview changes in --auto mode without modifying files",
+    )
+    parser.add_argument(
+        "--sort-strings",
+        action="store_true",
+        help="Reorder strings in dir1 to match dir2 order instead of keeping dir1 order",
     )
     return CompareDirsArgs.from_namespace(parser.parse_args())
+
+
+def sync_original_parse_args() -> SyncOriginalArgs:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Sync dialogue line numbers and trailing suffixes (with, nointeract, what_args) "
+            "from original Ren'Py scripts into translation files."
+        )
+    )
+    parser.add_argument(
+        "translation_target",
+        type=str,
+        help="Path to the translation .rpy file or directory",
+    )
+    parser.add_argument(
+        "original_target",
+        type=str,
+        help="Path to the original game .rpy file or directory",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview changes without modifying translation files",
+    )
+    return SyncOriginalArgs.from_namespace(parser.parse_args())
 
 
 def check_translation_progress_parse_args() -> CheckTranslationProgressArgs:

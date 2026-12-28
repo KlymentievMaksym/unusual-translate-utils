@@ -41,6 +41,13 @@ def run_check() -> None:
     check_language()
 
 
+def run_sync() -> None:
+    """Executes the original script sync command."""
+    from translate_utils.presentation.cli.sync_original import sync_original
+
+    sync_original()
+
+
 class Command(Enum):
     """
     Rich Enum implementing the Strategy pattern.
@@ -52,6 +59,7 @@ class Command(Enum):
     COMPARE = ("compare", run_compare, "Run compare for directories")
     STATUS = ("status", run_status, "Run status of translation for file, files or directory")
     CHECK = ("check", run_check, "Run language check of translation for file, files or directory")
+    SYNC = ("sync", run_sync, "Sync line numbers and trailing suffixes from original .rpy files")
     DEFAULT = APP
 
     def __init__(self, cli_name: str, strategy: CommandStrategy, description: str) -> None:
