@@ -51,6 +51,14 @@ class DialogueLine:
     end_line: int = 0
 
 
+@dataclass(slots=True, frozen=True)
+class OriginalDialogueLine:
+    line_number: int
+    original_text: str
+    character: str | None = None
+    suffix: str = ""
+
+
 @dataclass(frozen=True, slots=True)
 class ExtractorParams:
     full_text: str

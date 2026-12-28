@@ -32,14 +32,34 @@ class CleanupService:
         self._mapper = mapper
         self._verbose = verbose
 
-    def clean(self, filepath: str | Path, clean_method: CleanStrategy) -> CleanResults:
+    def clean(
+        self,
+        filepath: Path,
+        clean_method: CleanStrategy,
+        additional_dialogues: dict[Path, dict[str, DialogueLine]] | None = None,
+        additional_strings: dict[Path, dict[str, str]] | None = None,
+    ) -> CleanResults:
         file_text = self._file_reader(filepath)
-
         dialogues = self._file_parser(file_text)
+        if additional_dialogues is not None and len(additional_dialogues):
+            for path, _dialogues in additional_dialogues.items():
+                if path != filepath:
+                    dialogues.update(_dialogues)
+        # maybe just do dialogues: dict[str, DialogueLine] = {}?
+        # and parse filepath only if not in additional_dialogues?
+
         if self._verbose:
             LOGGER.info(f"Parsed dict length is {len(dialogues)}")
 
         text_to_position = self._mapper(dialogues)
+        if additional_strings is not None and len(additional_strings):
+            for path, _strings in additional_strings.items():
+                if path != filepath:
+                    for key, value in _strings.items():
+                        if key in text_to_position:
+                            text_to_position[key] += (value,)
+                        else:
+                            text_to_position[key] = (value,)
 
         clean_results = self._file_cleaner.clean(file_text, text_to_position, clean_method)
         if self._verbose:
@@ -61,13 +81,23 @@ class CleanupService:
             LOGGER.info(f"Saved cleaned file to: {new_filepath}")
 
     def clean_and_save(
-        self, filepath: str | Path, clean_method: CleanStrategy, new_name: str | Path | None = None
+        self,
+        filepath: Path,
+        clean_method: CleanStrategy,
+        additional_dialogues: dict[Path, dict[str, DialogueLine]] | None = None,
+        additional_strings: dict[Path, dict[str, str]] | None = None,
+        new_name: str | Path | None = None,
     ) -> CleanResults:
 
-        clean_results = self.clean(filepath=filepath, clean_method=clean_method)
+        clean_results = self.clean(
+            filepath=filepath,
+            clean_method=clean_method,
+            additional_dialogues=additional_dialogues,
+            additional_strings=additional_strings,
+        )
 
         self.save(
-            new_filepath=Path(filepath) if new_name is None else Path(new_name),
+            new_filepath=filepath if new_name is None else Path(new_name),
             clean_results=clean_results,
         )
 
